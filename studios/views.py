@@ -1,61 +1,39 @@
-"""Каталог студий и SQL-поиск свободных студий."""
-import sqlite3
+"""Страницы фотостудий, построенные на Django ORM."""
+from datetime import date
 
-from django.conf import settings
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_safe
 
-from db.database import get_connection
-from homepage.views import error_response
-
-
-def _rows(sql: str, params=()):
-    connection = get_connection(settings.SQLITE_DB_PATH)
-    try:
-        return connection.execute(sql, params).fetchall()
-    finally:
-        connection.close()
+from bookings.models import Booking
+from studios.models import Studio
 
 
 @require_safe
 def studios(request: HttpRequest) -> HttpResponse:
-    """Показать список студий, полученный запросом SELECT."""
-    try:
-        items = _rows("""SELECT id, name, area, price_per_hour
-                       FROM studios ORDER BY name""")
-    except sqlite3.Error:
-        return error_response(request, "Не удалось загрузить фотостудии", 503)
-    return render(request, "studios/studio_list.html", {"studios": items})
+    """Показать каталог студий из базы ORM."""
+    return render(request, "studios/studio_list.html", {
+        "studios": Studio.objects.all(),
+    })
 
 
 @require_safe
 def studio_detail(request: HttpRequest, studio_id: int) -> HttpResponse:
-    """Показать студию и расписание на сегодня из SQLite."""
-    try:
-        studio = _rows(
-            "SELECT id, name, area, price_per_hour FROM studios WHERE id = ?",
-            (studio_id,),
-        )
-        if not studio:
-            return error_response(request, "Фотостудия не найдена", 404)
-        studio = studio[0]
-        today = timezone.localdate().isoformat()
-        busy = _rows("""SELECT start_hour, end_hour FROM bookings
-                      WHERE studio_id = ? AND booking_date = ?
-                      AND is_cancelled = 0""", (studio_id, today))
-    except sqlite3.Error:
-        return error_response(request, "Не удалось загрузить расписание", 503)
-    slots = []
-    for hour in range(9, 18):
-        slots.append({
+    """Показать студию и свободные часы на сегодня."""
+    studio = get_object_or_404(Studio, pk=studio_id)
+    today = timezone.localdate()
+    busy = Booking.objects.filter(
+        studio=studio, booking_date=today, is_cancelled=False,
+    ).values_list("start_hour", "end_hour")
+    slots = [
+        {
             "start": hour,
             "end": hour + 1,
-            "is_free": not any(
-                row["start_hour"] <= hour < row["end_hour"] for row in busy
-            ),
-        })
+            "is_free": not any(start <= hour < end for start, end in busy),
+        }
+        for hour in range(9, 18)
+    ]
     return render(request, "studios/studio_detail.html", {
         "studio": studio, "today": today, "slots": slots,
     })
@@ -63,18 +41,21 @@ def studio_detail(request: HttpRequest, studio_id: int) -> HttpResponse:
 
 @require_safe
 def available_studios(request: HttpRequest) -> HttpResponse:
-    """Найти студии без активной брони на дату параметризованным SQL."""
-    booking_date = request.GET.get("date", "")
-    items = []
-    if booking_date:
+    """Найти студии без активных бронирований на корректную дату."""
+    raw_date = request.GET.get("date", "").strip()
+    booking_date = None
+    error = None
+    items = Studio.objects.none()
+    if raw_date:
         try:
-            items = _rows("""SELECT s.id, s.name, s.area
-                FROM studios AS s WHERE NOT EXISTS (
-                SELECT 1 FROM bookings AS b WHERE b.studio_id = s.id
-                AND b.booking_date = ? AND b.is_cancelled = 0)
-                ORDER BY s.name""", (booking_date,))
-        except sqlite3.Error:
-            return error_response(request, "Не удалось выполнить поиск", 503)
+            booking_date = date.fromisoformat(raw_date)
+        except ValueError:
+            error = "Укажите корректную дату."
+        else:
+            busy_ids = Booking.objects.filter(
+                booking_date=booking_date, is_cancelled=False,
+            ).values_list("studio_id", flat=True)
+            items = Studio.objects.exclude(pk__in=busy_ids).order_by("name")
     return render(request, "studios/available.html", {
-        "studios": items, "booking_date": booking_date,
+        "studios": items, "booking_date": raw_date, "error": error,
     })

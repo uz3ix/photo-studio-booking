@@ -1,37 +1,41 @@
 {% extends "base.html" %}
-
-{% block title %}
-    Бронирования
-{% endblock %}
-
+{% block title %}Бронирования{% endblock %}
 {% block content %}
-    <h1>Активные бронирования</h1>
-
-    <p>
-        Всего активных бронирований:
-        {{ bookings|length }}
-    </p>
-
-    <ul class="list-group">
-        {% for booking in bookings %}
-            <li class="list-group-item">
-                <a href="{% url 'bookings:detail' booking.id %}">
-                    №{{ booking.id }} ·
-                    {{ booking.studio_name }} ·
-                    {{ booking.booking_date }}
-                </a>
-
-                <br>
-
-                Время:
-                {{ booking.start_hour }}:00–{{ booking.end_hour }}:00
-                · Клиент: {{ booking.user_login }}
-                · {{ booking.total_price }} руб.
-            </li>
-        {% empty %}
-            <li class="list-group-item">
-                Активных бронирований пока нет.
-            </li>
-        {% endfor %}
-    </ul>
+<h1>Активные бронирования</h1>
+<form method="get" class="card booking-filters">
+    <label for="date">Дата</label>
+    <input type="date" id="date" name="date" value="{{ date_filter }}">
+    <label for="studio">Фотостудия</label>
+    <select id="studio" name="studio">
+        <option value="">Все фотостудии</option>
+        {% for studio in studios %}<option value="{{ studio.id }}" {% if studio_filter == studio.id|stringformat:"s" %}selected{% endif %}>{{ studio.name }}</option>{% endfor %}
+    </select>
+    <label for="sort">Сортировка</label>
+    <select id="sort" name="sort">
+        <option value="date" {% if sort == "date" %}selected{% endif %}>Сначала ранние</option>
+        <option value="date_desc" {% if sort == "date_desc" %}selected{% endif %}>Сначала поздние</option>
+        <option value="studio" {% if sort == "studio" %}selected{% endif %}>По названию студии</option>
+        <option value="price" {% if sort == "price" %}selected{% endif %}>Сначала дешевле</option>
+        <option value="price_desc" {% if sort == "price_desc" %}selected{% endif %}>Сначала дороже</option>
+    </select>
+    <button class="btn btn-primary" type="submit">Применить</button>
+</form>
+{% if error %}<p class="text-danger">{{ error }}</p>{% else %}
+<p>Найдено: {{ page_obj.paginator.count }}</p>
+<ul class="list-group">
+    {% for booking in bookings %}
+    <li class="list-group-item">
+        <a href="{% url 'bookings:detail' booking.id %}">№{{ booking.id }} · {{ booking.studio_name }} · {{ booking.booking_date|date:"d.m.Y" }}</a><br>
+        Время: {{ booking.start_hour }}:00–{{ booking.end_hour }}:00 · Клиент: {{ booking.user_login }} · {{ booking.total_price }} руб.
+    </li>
+    {% empty %}<li class="list-group-item">Активных бронирований не найдено.</li>{% endfor %}
+</ul>
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="Страницы бронирований">
+    {% if page_obj.has_previous %}<a href="{% querystring page=page_obj.previous_page_number %}">← Назад</a>{% endif %}
+    <span>Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="{% querystring page=page_obj.next_page_number %}">Вперёд →</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
 {% endblock %}

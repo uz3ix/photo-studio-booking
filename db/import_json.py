@@ -1,7 +1,6 @@
 """Перенос исходных JSON-файлов проекта в SQLite."""
 import json
 from pathlib import Path
-import sqlite3
 
 from db.database import get_connection, initialize_database
 

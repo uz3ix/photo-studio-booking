@@ -1,36 +1,45 @@
-"""Настройка Django для pytest без базы данных и pytest-django."""
-
+"""Изолированные Django-данные для HTTP-проверок."""
 import os
 
 import django
 import pytest
-from django.test import Client, override_settings
-
-from db.import_json import import_json
-
-from models.bookings import Booking
-from models.studios import Studio
-from models.users import User
-from storage import save_bookings, save_studios, save_users
+from django.core.management import call_command
+from django.db import connections
+from django.test import Client
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "photostudio.settings")
 django.setup()
 
+from bookings.models import Booking, User  # noqa: E402
+from studios.models import Studio  # noqa: E402
+
 
 @pytest.fixture
 def web_client(tmp_path):
-    """Изолированные JSON для HTTP-тестов; реальные данные не меняются."""
-    studio = Studio(1, 'Свет <script>alert(1)</script>', 50, 1000)
-    user = User(1, "ivan", "hidden-password")
-    active = Booking(1, studio, user, "2026-10-03", 14, 16)
-    cancelled = Booking(2, studio, user, "2026-10-03", 16, 18)
-    cancelled.cancel()
-    save_studios(tmp_path / "studios.json", [studio])
-    save_users(tmp_path / "users.json", [user])
-    save_bookings(tmp_path / "date_of_booking.json", [active, cancelled])
-    db_path = tmp_path / "photo_studio.sqlite"
-    import_json(tmp_path, db_path)
-    with override_settings(
-        DATA_DIR=tmp_path, SQLITE_DB_PATH=db_path, ALLOWED_HOSTS=["testserver"],
-    ):
+    """Каждый HTTP-тест использует собственную временную ORM-базу."""
+    connection = connections["default"]
+    original_name = connection.settings_dict["NAME"]
+    connection.close()
+    connection.settings_dict["NAME"] = tmp_path / "test.sqlite3"
+    try:
+        call_command("migrate", verbosity=0, interactive=False)
+        studio = Studio.objects.create(
+            id=1, name="Свет <script>alert(1)</script>",
+            area=50, price_per_hour=1000,
+        )
+        user = User.objects.create(
+            id=1, login="ivan", password="hidden-password",
+        )
+        Booking.objects.create(
+            id=1, studio=studio, user=user, booking_date="2026-10-03",
+            start_hour=14, end_hour=16, total_price=2000,
+        )
+        Booking.objects.create(
+            id=2, studio=studio, user=user, booking_date="2026-10-03",
+            start_hour=16, end_hour=18, total_price=2000,
+            is_cancelled=True,
+        )
         yield Client()
+    finally:
+        connection.close()
+        connection.settings_dict["NAME"] = original_name

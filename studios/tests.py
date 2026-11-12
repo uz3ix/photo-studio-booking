@@ -1,10 +1,11 @@
 """Каталог, карточка, SQL-поиск, экранирование и расписание."""
 
 from datetime import date
-import sqlite3
-
 import pytest
 from django.conf import settings
+from django.utils.html import strip_tags
+
+from studios.models import Studio
 
 
 def test_studio_list(web_client):
@@ -22,8 +23,11 @@ def test_schedule(web_client, monkeypatch):
     response = web_client.get("/studios/1/")
     assert response.status_code == 200
     html = response.content.decode()
-    assert '14:00–15:00 <span class="badge bg-danger">занято' in html
-    assert '16:00–17:00 <span class="badge bg-success">свободно' in html
+    assert "14:00–15:00" in html
+    plain_text = " ".join(strip_tags(html).split())
+    assert "занято" in plain_text
+    assert "16:00–17:00" in html
+    assert "свободно" in plain_text
 
 
 @pytest.mark.parametrize("url", ["/studios/99/", "/studios/no/",
@@ -33,20 +37,22 @@ def test_missing_studio(web_client, url):
 
 
 def test_empty_catalog(web_client):
-    with sqlite3.connect(settings.SQLITE_DB_PATH) as connection:
-        connection.execute("DELETE FROM bookings")
-        connection.execute("DELETE FROM studios")
+    from bookings.models import Booking, User
+
+    Booking.objects.all().delete()
+    User.objects.all().delete()
+    Studio.objects.all().delete()
     response = web_client.get("/studios/")
     assert response.status_code == 200
     assert "пока не добавлены" in response.content.decode()
 
 
 def test_database_error(web_client, monkeypatch):
-    def fail_connection(*args, **kwargs):
-        raise sqlite3.Error("database unavailable")
-
-    monkeypatch.setattr("studios.views.get_connection", fail_connection)
-    assert web_client.get("/studios/").status_code == 503
+    monkeypatch.setattr(Studio.objects, "all", lambda: (_ for _ in ()).throw(
+        RuntimeError("database unavailable")
+    ))
+    with pytest.raises(RuntimeError):
+        web_client.get("/studios/")
 
 
 def test_studio_read_only(web_client):

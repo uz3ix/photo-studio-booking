@@ -15,3 +15,7 @@ h1 { margin: 0 0 24px; }
 .hero { padding: 40px 0; }
 [hidden] { display: none !important; }
 @media (max-width: 480px) { .container { padding: 16px; } h1 { font-size: 1.8rem; } }
+
+.booking-filters { display: grid; gap: 10px; max-width: 560px; }
+.booking-filters input, .booking-filters select { padding: 8px; }
+.pagination { display: flex; gap: 18px; align-items: center; padding: 18px 0; }

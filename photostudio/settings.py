@@ -8,7 +8,7 @@ DATA_DIR = BASE_DIR / "data"
 SQLITE_DB_PATH = DATA_DIR / "photo_studio.sqlite"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "pr5-local-development-only")
 DEBUG = True
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", "testserver"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -43,10 +43,13 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = "photostudio.wsgi.application"
 ASGI_APPLICATION = "photostudio.asgi.application"
-# Django ORM пока не используется: SQL-слой подключается через sqlite3 и db/.
-DATABASES = {"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:",
-}}
+# ORM использует отдельную базу; файл ПР7 служит источником импорта.
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": DATA_DIR / "django.sqlite3",
+    },
+}
 LANGUAGE_CODE = "ru-ru"
 TIME_ZONE = "Europe/Moscow"
 USE_I18N = True
