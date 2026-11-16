@@ -24,7 +24,8 @@ def studio_detail(request: HttpRequest, studio_id: int) -> HttpResponse:
     studio = get_object_or_404(Studio, pk=studio_id)
     today = timezone.localdate()
     busy = Booking.objects.filter(
-        studio=studio, booking_date=today, is_cancelled=False,
+        studio=studio, booking_date=today,
+        status=Booking.Status.ACTIVE,
     ).values_list("start_hour", "end_hour")
     slots = [
         {
@@ -37,6 +38,12 @@ def studio_detail(request: HttpRequest, studio_id: int) -> HttpResponse:
     return render(request, "studios/studio_detail.html", {
         "studio": studio, "today": today, "slots": slots,
     })
+
+
+@require_safe
+def studio_slug_detail(request: HttpRequest, slug: str) -> HttpResponse:
+    studio = get_object_or_404(Studio, slug=slug)
+    return studio_detail(request, studio.pk)
 
 
 @require_safe
@@ -53,7 +60,7 @@ def available_studios(request: HttpRequest) -> HttpResponse:
             error = "Укажите корректную дату."
         else:
             busy_ids = Booking.objects.filter(
-                booking_date=booking_date, is_cancelled=False,
+                booking_date=booking_date, status=Booking.Status.ACTIVE,
             ).values_list("studio_id", flat=True)
             items = Studio.objects.exclude(pk__in=busy_ids).order_by("name")
     return render(request, "studios/available.html", {

@@ -37,7 +37,7 @@ def web_client(tmp_path):
         Booking.objects.create(
             id=2, studio=studio, user=user, booking_date="2026-10-03",
             start_hour=16, end_hour=18, total_price=2000,
-            is_cancelled=True,
+            status=Booking.Status.CANCELLED,
         )
         yield Client()
     finally:

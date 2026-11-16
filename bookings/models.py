@@ -19,6 +19,20 @@ class User(models.Model):
         return self.login
 
 
+class BookingQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(status=Booking.Status.ACTIVE)
+
+    def cancelled(self):
+        return self.filter(status=Booking.Status.CANCELLED)
+
+    def completed(self):
+        return self.filter(status=Booking.Status.COMPLETED)
+
+    def for_date(self, booking_date):
+        return self.filter(booking_date=booking_date)
+
+
 class Booking(models.Model):
     """Бронирование фотостудии пользователем на выбранный интервал."""
     studio = models.ForeignKey(
@@ -30,8 +44,18 @@ class Booking(models.Model):
     booking_date = models.DateField()
     start_hour = models.PositiveSmallIntegerField()
     end_hour = models.PositiveSmallIntegerField()
-    is_cancelled = models.BooleanField(default=False)
+
+    class Status(models.TextChoices):
+        ACTIVE = "ACTIVE", "Активно"
+        CANCELLED = "CANCELLED", "Отменено"
+        COMPLETED = "COMPLETED", "Завершено"
+
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.ACTIVE,
+    )
     total_price = models.PositiveIntegerField(default=0)
+
+    objects = BookingQuerySet.as_manager()
 
     class Meta:
         ordering = ["booking_date", "start_hour", "id"]

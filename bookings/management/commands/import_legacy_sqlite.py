@@ -60,7 +60,11 @@ class Command(BaseCommand):
                     "booking_date": date.fromisoformat(row["booking_date"]),
                     "start_hour": row["start_hour"],
                     "end_hour": row["end_hour"],
-                    "is_cancelled": bool(row["is_cancelled"]),
+                    "status": (
+                        Booking.Status.CANCELLED
+                        if row["is_cancelled"]
+                        else Booking.Status.ACTIVE
+                    ),
                     "total_price": row["total_price"],
                 },
             )

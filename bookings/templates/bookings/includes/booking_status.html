@@ -1,1 +1,1 @@
-{% if booking.is_cancelled %}<span class="badge bg-secondary booking-status booking-status-cancelled">отменена</span>{% else %}<span class="badge bg-success booking-status booking-status-active">активна</span>{% endif %}
+<span class="badge {% if booking.status == 'ACTIVE' %}bg-success booking-status-active{% elif booking.status == 'CANCELLED' %}bg-secondary booking-status-cancelled{% else %}bg-primary{% endif %} booking-status">{{ booking.get_status_display }}</span>

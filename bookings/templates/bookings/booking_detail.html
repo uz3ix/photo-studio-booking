@@ -9,7 +9,13 @@
     <p>Время: {{ booking.start_hour }}:00–{{ booking.end_hour }}:00</p>
     <p>Пользователь: {{ booking.user.login }}</p>
     <p>Стоимость: {{ booking.total_price }} руб.</p>
-    <p>Статус: {% if booking.is_cancelled %}<span class="badge bg-secondary">отменена</span>{% else %}<span class="badge bg-success">активна</span>{% endif %}</p>
+    <p>Статус: {{ booking.get_status_display }}</p>
 </article>
+<a class="btn btn-primary" href="{% url 'bookings:edit' booking.id %}">Изменить</a>
+{% if booking.status == 'ACTIVE' %}
+<form method="post" action="{% url 'bookings:cancel' booking.id %}" style="display:inline">
+    {% csrf_token %}<button class="btn btn-secondary" type="submit">Отменить</button>
+</form>
+{% endif %}
 <a href="{% url 'bookings:list' %}">← К бронированиям</a>
 {% endblock %}
