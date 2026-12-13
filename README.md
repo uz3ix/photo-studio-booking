@@ -1,11 +1,12 @@
 # Система бронирования фотостудий
 
-## Практические работы 5, 6, 7, 9, 10 и 11
+## Система после ПР13 и ПР14
 
 Консольная версия ПР3 дополнена веб-интерфейсом Django 5.2. ПР5-ПР6
 добавили веб-страницы и шаблоны, ПР7 — SQLite и SQL-запросы, ПР9 — модели
 Django ORM, миграции, админ-панель и перенос данных из базы ПР7. Консольное приложение,
-JSON-файлы и исходная SQL-база сохранены.
+JSON-файлы и исходная SQL-база сохранены. ПР13 перевела ключевые страницы
+на классовые представления, а ПР14 добавила учётные записи Django.
 
 ### Структура по методичке
 
@@ -20,6 +21,7 @@ photostudio/              # конфигурация (аналог roomly из �
 homepage/                 # главная страница, шаблоны и статика
 studios/                  # каталог студий (аналог rooms из примера)
 bookings/                 # список и карточка бронирования
+users/                    # учётные записи, доступ, профиль и админка
     # В каждом приложении: __init__.py, apps.py, admin.py, models.py,
     # views.py, urls.py, tests.py и migrations/__init__.py
 models/                   # обычные классы ПР3, не Django ORM
@@ -31,7 +33,7 @@ storage.py                # существующее JSON-хранилище
 utils.py                  # безопасный консольный ввод
 main.py                   # консольное меню ПР3
 module/                   # совместимость прежних импортов без копий логики
-data/                    # JSON, photo_studio.sqlite и django.sqlite3
+data/                     # исходные JSON и SQLite, рабочая accounts.sqlite3
 db/                      # подключение к SQLite и перенос данных из JSON
 sql/                     # схема и проверенные SQL-запросы
 tests/                   # неизменённые тесты ПР3
@@ -44,8 +46,7 @@ req.txt                   # ссылка на requirements.txt для стары
 Имена адаптированы к фотостудиям. Классы перемещены из `module/` в
 `models/`, а хранилище и ввод — в корень, как в методичке. Старые модули
 только переэкспортируют функции и классы, поэтому тесты ПР3 не изменены.
-Модели ORM находятся в `studios/models.py` и `bookings/models.py`.
-Модель пользователя для предметной области расположена в `bookings`.
+Модели ORM находятся в приложениях `studios`, `bookings` и `users`.
 
 ### Запуск
 
@@ -57,6 +58,7 @@ req.txt                   # ссылка на requirements.txt для стары
 python -m pip install -r requirements.txt
 python manage.py migrate
 python manage.py import_legacy_sqlite
+python manage.py setup_booking_managers
 python manage.py check
 python manage.py runserver
 ```
@@ -64,21 +66,32 @@ python manage.py runserver
 Открыть http://127.0.0.1:8000/. Остановить сервер — Ctrl+C.
 Консольная версия: `python main.py`.
 
-Настройки предназначены для локальной разработки: DEBUG включён,
-разрешены localhost и 127.0.0.1. `data/photo_studio.sqlite` — база ПР7,
-используемая как источник импорта. Django ORM работает с отдельной базой
-`data/django.sqlite3`. Команду импорта можно безопасно запускать повторно.
+Веб-приложение использует `data/accounts.sqlite3`. Команда импорта
+однократно заполняет пустую базу из `data/photo_studio.sqlite`.
+Если у вас есть записи ПР10–11 в `data/django.sqlite3`, используйте вместо
+обычного импорта `python manage.py import_legacy_sqlite --orm-source data/django.sqlite3`.
+Команда сохраняет студии, клиентов, брони и их идентификаторы. Старые
+клиентские пароли не переносятся. Для нужного аккаунта задайте пароль
+командой `python manage.py changepassword <логин>`. Для админки создайте
+суперпользователя командой `python manage.py createsuperuser`.
+После первого запуска выполняйте `migrate` и `runserver` без импорта.
+
+Для сохранения сессий и ссылок восстановления при перезапуске сервера
+задайте постоянный случайный ключ в переменной окружения
+`DJANGO_SECRET_KEY`. Без неё для локального запуска генерируется
+временный ключ процесса.
 
 ### Страницы и представления
 
 | URL | View | Содержимое |
 | --- | --- | --- |
-| `/` | `homepage.views.index` | Назначение приложения и навигация |
+| `/` | `HomePageView` | Назначение приложения и навигация |
 | `/studios/` | `studios.views.studios` | Каталог через `Studio.objects.all()` |
-| `/studios/<int:studio_id>/` | `studios.views.studio_detail` | Площадь, тариф и расписание на сегодня |
+| `/studios/<id>/`, `/studios/by-slug/<slug>/` | `StudioDetailView` | Площадь, тариф и расписание на сегодня |
 | `/studios/available/` | `studios.views.available_studios` | Свободные студии на дату |
-| `/bookings/` | `bookings.views.bookings` | Активные брони с фильтрами и пагинацией |
-| `/bookings/<int:booking_id>/` | `bookings.views.booking_detail` | Студия, клиент, дата, часы и цена |
+| `/bookings/` | `BookingListView` | Активные брони с фильтрами и пагинацией |
+| `/bookings/<id>/` | `BookingDetailView` | Студия, клиент, дата, часы и цена |
+| `/bookings/create/`, `/bookings/<id>/edit/` | `BookingCreateView`, `BookingUpdateView` | Формы бронирования |
 | `/bookings/statistics/` | `bookings.views.statistics` | Количество активных броней по студиям |
 
 Корневой `urls.py` подключает маршруты приложений через `include()`.
@@ -91,9 +104,7 @@ python manage.py runserver
 
 ### Шаблоны и оформление
 
-В ПР6 HTML перенесён из Python в Django Template Language. Все страницы
-используют `render(request, template, context)`, а функция `page()` больше
-не используется веб-представлениями.
+В ПР6 HTML перенесён из Python в Django Template Language.
 
 ```text
 templates/
@@ -144,8 +155,8 @@ ORM.
 
 ### ORM и запросы ПР9
 
-`studios.Studio` хранит название, площадь и цену за час. `bookings.User`
-хранит логин и учебные данные учётной записи. `bookings.Booking` хранит дату,
+`studios.Studio` хранит название, площадь и цену за час. `users.User`
+хранит профиль и данные учётной записи. `bookings.Booking` хранит дату,
 время, статус и стоимость. Поля `studio` и `user` — внешние ключи с
 `on_delete=PROTECT` и обратным именем `bookings`. Ограничение базы данных
 проверяет рабочие часы 9–18 и порядок начала и окончания брони.
@@ -156,17 +167,17 @@ ORM.
 по разрешённым полям и пагинацию по пять записей. Страницы сохраняют
 параметры фильтрации и сортировки. Некорректный ввод показывает сообщение.
 
-Используются `values()` и `annotate(F(...))` для списка, `Count()` и `Q()`
-для статистики, `select_related("studio", "user")` для карточки брони,
+Используются `Count()` и `Q()` для статистики,
+`select_related("studio", "user")` для списка и карточки брони,
 `get_object_or_404()` для обработки отсутствующих объектов. Связи доступны
 как `booking.studio`, `booking.user`, `studio.bookings` и `user.bookings`.
 
-### Административная панель ПР10
+### Административная панель
 
 Адрес панели — `/admin/`. Модели `Studio`, `User` и `Booking` зарегистрированы
-в `studios/admin.py` и `bookings/admin.py`. Для списков настроены столбцы,
+в модулях `admin.py` соответствующих приложений. Для списков настроены столбцы,
 поиск, фильтры, сортировка и ограничение числа записей на странице.
-Бронирования можно редактировать inline на страницах студии и пользователя.
+Связанные бронирования видны на страницах студии и пользователя.
 Для входа используется суперпользователь Django, создаваемый командой
 `python manage.py createsuperuser`.
 
@@ -178,26 +189,14 @@ ORM.
 ### Проверка
 
 ```powershell
-python manage.py migrate
-python manage.py import_legacy_sqlite
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python -m pytest -v --basetemp=.pytest-tmp
 python -m flake8 --extend-exclude=.venv,venv,__pycache__,.pytest_cache,.mypy_cache
 ```
 
-Проверено: **96 тестов прошли**, flake8 без замечаний, `manage.py check` и
-`makemigrations --check --dry-run` прошли без ошибок. Сохранены тесты ПР3;
-новые проверки охватывают Django-страницы, расписание, фильтры, статистику
-и ответы 404.
-
-### Перенос сценариев и дальнейшие этапы
-
-Просмотр студий и броней перенесён в браузер. Создание, отмена,
-регистрация и вход доступны в консоли до изучения форм и POST-запросов.
-Следующие этапы: формы и создание или отмена бронирований через веб-интерфейс.
-Изменения ПР9 остаются в рабочем дереве, чтобы пользователь мог их проверить
-и зафиксировать самостоятельно.
+HTTP-тесты создают изолированные SQLite-базы. Они проверяют в том числе
+разграничение доступа, регистрацию, профиль, сброс пароля и пагинацию.
 
 ### Формы ПР11
 
@@ -207,6 +206,52 @@ python -m flake8 --extend-exclude=.venv,venv,__pycache__,.pytest_cache,.mypy_cac
 рассчитывается при сохранении формы. Доступны страницы `/bookings/create/`,
 `/bookings/<id>/edit/` и POST-отмена через `/bookings/<id>/cancel/`.
 Все изменяющие операции используют POST и CSRF-токен.
+
+### Классовые представления ПР13
+
+Главная использует `TemplateView`, список бронирований — `ListView`,
+карточки брони и студии — `DetailView`. Формы обрабатывают `CreateView`
+и `UpdateView`. Примесь `DataMixin` в `photostudio/mixins.py` задаёт
+размер страницы и передаёт заголовки в базовый шаблон. Ссылки пагинации
+сохраняют дату, студию и сортировку через `{% querystring %}`.
+
+### Аккаунты и права ПР14
+
+`users.User` наследуется от `AbstractUser`. Поле `Booking.user` связано с
+`AUTH_USER_MODEL`. Регистрация открывается по адресу `/users/register/`,
+вход — `/users/login/`, профиль — `/users/profile/`. В профиле доступны
+имя и почта. Логин служит постоянным идентификатором в форме.
+Смена и восстановление пароля доступны через профиль и страницу входа.
+Письма восстановления пишутся в локальный каталог `sent_emails/`.
+
+Гость может просматривать каталог, расписание и общую статистику.
+После входа клиент получает список своих активных бронирований и
+управляет своими записями. Чужой или отсутствующий объект возвращает 404.
+Права `bookings.view_booking`, `bookings.change_booking` и
+`bookings.cancel_booking` расширяют доступ для соответствующих операций.
+Чтобы добавить зарегистрированную тестовую учётную запись в группу
+менеджеров, используйте админку или команду:
+
+```powershell
+python manage.py setup_booking_managers --username demo_manager
+```
+
+Для демонстрации индивидуального разрешения в `python manage.py shell`:
+
+```python
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+
+users = get_user_model().objects
+user = users.get(username="demo_client")  # Аккаунт вне группы менеджеров
+permission = Permission.objects.get(
+    content_type__app_label="bookings", codename="cancel_booking"
+)
+user.user_permissions.add(permission)
+print(users.get(pk=user.pk).has_perm("bookings.cancel_booking"))
+user.user_permissions.remove(permission)
+print(users.get(pk=user.pk).has_perm("bookings.cancel_booking"))
+```
 
 ---
 

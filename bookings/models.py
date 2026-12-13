@@ -1,25 +1,16 @@
-"""Django-модели пользователя и бронирования."""
+"""Модель и выборки бронирований."""
+from django.conf import settings
 from django.db import models
 
 from studios.models import Studio
 
 
-class User(models.Model):
-    """Учётная запись проекта, совместимая с прежним JSON-хранилищем."""
-    login = models.CharField(max_length=80, unique=True)
-    password = models.CharField(max_length=128, blank=True, default="")
-    is_active = models.BooleanField(default=True)
-
-    class Meta:
-        ordering = ["login"]
-        verbose_name = "пользователь"
-        verbose_name_plural = "пользователи"
-
-    def __str__(self) -> str:
-        return self.login
-
-
 class BookingQuerySet(models.QuerySet):
+    def accessible_to(self, user, permission):
+        if user.has_perm(permission):
+            return self
+        return self.filter(user=user)
+
     def active(self):
         return self.filter(status=Booking.Status.ACTIVE)
 
@@ -39,7 +30,9 @@ class Booking(models.Model):
         Studio, on_delete=models.PROTECT, related_name="bookings",
     )
     user = models.ForeignKey(
-        User, on_delete=models.PROTECT, related_name="bookings",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="bookings",
     )
     booking_date = models.DateField()
     start_hour = models.PositiveSmallIntegerField()
@@ -61,6 +54,9 @@ class Booking(models.Model):
         ordering = ["booking_date", "start_hour", "id"]
         verbose_name = "бронирование"
         verbose_name_plural = "бронирования"
+        permissions = [
+            ("cancel_booking", "Может отменять любые бронирования"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(start_hour__gte=9, end_hour__lte=18)

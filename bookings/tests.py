@@ -38,10 +38,10 @@ def test_empty_bookings(web_client):
 
 
 def test_database_error(web_client, monkeypatch):
-    def raise_database_error(**kwargs):
+    def raise_database_error(*args, **kwargs):
         raise RuntimeError("database unavailable")
 
-    monkeypatch.setattr(Booking.objects, "filter", raise_database_error)
+    monkeypatch.setattr(Booking.objects, "active", raise_database_error)
     with pytest.raises(RuntimeError):
         web_client.get("/bookings/")
 

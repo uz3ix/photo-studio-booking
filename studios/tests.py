@@ -37,10 +37,9 @@ def test_missing_studio(web_client, url):
 
 
 def test_empty_catalog(web_client):
-    from bookings.models import Booking, User
+    from bookings.models import Booking
 
     Booking.objects.all().delete()
-    User.objects.all().delete()
     Studio.objects.all().delete()
     response = web_client.get("/studios/")
     assert response.status_code == 200

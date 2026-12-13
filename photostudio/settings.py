@@ -1,12 +1,13 @@
-"""Настройки локального учебного проекта ПР7."""
+"""Настройки локального учебного проекта."""
 
 import os
 from pathlib import Path
+from secrets import token_urlsafe
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 SQLITE_DB_PATH = DATA_DIR / "photo_studio.sqlite"
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "pr5-local-development-only")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or token_urlsafe(50)
 DEBUG = True
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", "testserver"]
 
@@ -20,6 +21,7 @@ INSTALLED_APPS = [
     "homepage.apps.HomepageConfig",
     "studios.apps.StudiosConfig",
     "bookings.apps.BookingsConfig",
+    "users.apps.UsersConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -40,6 +42,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "homepage.context_processors.project_context",
+        "users.context_processors.navigation_context",
     ]},
 }]
 WSGI_APPLICATION = "photostudio.wsgi.application"
@@ -48,7 +51,8 @@ ASGI_APPLICATION = "photostudio.asgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": DATA_DIR / "django.sqlite3",
+        "NAME": DATA_DIR / "accounts.sqlite3",
+        "OPTIONS": {"transaction_mode": "IMMEDIATE"},
     },
 }
 LANGUAGE_CODE = "ru-ru"
@@ -57,3 +61,21 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+AUTH_USER_MODEL = "users.User"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": f"django.contrib.auth.password_validation.{validator}"}
+    for validator in (
+        "UserAttributeSimilarityValidator",
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
+    )
+]
+LOGIN_URL = "users:login"
+LOGIN_REDIRECT_URL = "homepage:index"
+LOGOUT_REDIRECT_URL = "homepage:index"
+
+EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+EMAIL_FILE_PATH = BASE_DIR / "sent_emails"
+DEFAULT_FROM_EMAIL = "photo-studio@example.com"

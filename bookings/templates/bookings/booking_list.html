@@ -1,37 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Бронирования{% endblock %}
 {% block content %}
-<h1>{{ site_name }}</h1>
-<h2>Активные бронирования</h2>
+<h1>{{ title }}</h1>
+<p>{{ page_description }}</p>
 <a class="btn btn-primary" href="{% url 'bookings:create' %}">Создать бронирование</a>
 <form method="get" class="card booking-filters">
-    {{ filter_form.booking_date.label_tag }}{{ filter_form.booking_date }}
-    {{ filter_form.studio.label_tag }}{{ filter_form.studio }}
-    {{ filter_form.user.label_tag }}{{ filter_form.user }}
-    <label for="sort">Сортировка</label>
-    <select id="sort" name="sort">
-        <option value="date" {% if sort == "date" %}selected{% endif %}>Сначала ранние</option>
-        <option value="date_desc" {% if sort == "date_desc" %}selected{% endif %}>Сначала поздние</option>
-        <option value="studio" {% if sort == "studio" %}selected{% endif %}>По названию студии</option>
-        <option value="price" {% if sort == "price" %}selected{% endif %}>Сначала дешевле</option>
-        <option value="price_desc" {% if sort == "price_desc" %}selected{% endif %}>Сначала дороже</option>
-    </select>
+    {% for field in filter_form %}
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+    {% endfor %}
     <button class="btn btn-primary" type="submit">Применить</button>
 </form>
-{% if error %}<p class="text-danger">{{ error }}</p>{% else %}
-<p>Найдено: {{ page_obj.paginator.count }}</p>
+{% if not filter_form.errors %}
+<p>Найдено: {{ paginator.count }}</p>
 <ul class="list-group">
     {% for booking in bookings %}
     <li class="list-group-item">
-        <a href="{% url 'bookings:detail' booking.id %}">№{{ booking.id }} · {{ booking.studio_name }} · {{ booking.booking_date|date:"d.m.Y" }}</a><br>
-        Время: {{ booking.start_hour }}:00–{{ booking.end_hour }}:00 · Клиент: {{ booking.user_login }} · {{ booking.total_price }} руб.
+        <a href="{% url 'bookings:detail' booking.id %}">№{{ booking.id }} · {{ booking.studio.name }} · {{ booking.booking_date|date:"d.m.Y" }}</a><br>
+        Время: {{ booking.start_hour }}:00–{{ booking.end_hour }}:00 · Клиент: {{ booking.user }} · {{ booking.total_price }} руб.
     </li>
     {% empty %}<li class="list-group-item">Активных бронирований не найдено.</li>{% endfor %}
 </ul>
-{% if page_obj.paginator.num_pages > 1 %}
+{% if is_paginated %}
 <nav class="pagination" aria-label="Страницы бронирований">
     {% if page_obj.has_previous %}<a href="{% querystring page=page_obj.previous_page_number %}">← Назад</a>{% endif %}
-    <span>Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+    <span>Страница {{ page_obj.number }} из {{ paginator.num_pages }}</span>
     {% if page_obj.has_next %}<a href="{% querystring page=page_obj.next_page_number %}">Вперёд →</a>{% endif %}
 </nav>
 {% endif %}

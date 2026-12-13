@@ -1,14 +1,22 @@
-from datetime import date
-
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
-from bookings.models import Booking, User
+from bookings.models import Booking
 from studios.models import Studio
 
 
+SORT_OPTIONS = {
+    "date": ("booking_date", "Сначала ранние"),
+    "date_desc": ("-booking_date", "Сначала поздние"),
+    "studio": ("studio__name", "По названию студии"),
+    "price": ("total_price", "Сначала дешевле"),
+    "price_desc": ("-total_price", "Сначала дороже"),
+}
+
+
 class BookingFilterForm(forms.Form):
-    booking_date = forms.DateField(
+    date = forms.DateField(
         required=False,
         label="Дата",
         widget=forms.DateInput(
@@ -22,11 +30,11 @@ class BookingFilterForm(forms.Form):
         empty_label="Все фотостудии",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
-    user = forms.ModelChoiceField(
+    sort = forms.ChoiceField(
         required=False,
-        queryset=User.objects.filter(is_active=True),
-        label="Пользователь",
-        empty_label="Все пользователи",
+        initial="date",
+        choices=[(key, label) for key, (_, label) in SORT_OPTIONS.items()],
+        label="Сортировка",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 
@@ -35,21 +43,20 @@ class BookingForm(forms.ModelForm):
     class Meta:
         model = Booking
         fields = (
-            "studio", "user", "booking_date", "start_hour", "end_hour",
+            "studio", "booking_date", "start_hour", "end_hour",
         )
         labels = {
             "studio": "Фотостудия",
-            "user": "Пользователь",
             "booking_date": "Дата бронирования",
             "start_hour": "Начало",
             "end_hour": "Окончание",
         }
         widgets = {
             "booking_date": forms.DateInput(
+                format="%Y-%m-%d",
                 attrs={"type": "date", "class": "form-control"},
             ),
             "studio": forms.Select(attrs={"class": "form-select"}),
-            "user": forms.Select(attrs={"class": "form-select"}),
             "start_hour": forms.NumberInput(
                 attrs={"class": "form-control", "min": 9, "max": 17},
             ),
@@ -60,7 +67,7 @@ class BookingForm(forms.ModelForm):
 
     def clean_booking_date(self):
         booking_date = self.cleaned_data["booking_date"]
-        if booking_date < date.today():
+        if booking_date < timezone.localdate():
             raise ValidationError("Дата бронирования не может быть в прошлом.")
         return booking_date
 
@@ -73,6 +80,8 @@ class BookingForm(forms.ModelForm):
         values = (studio, booking_date, start, end)
         if not all(value is not None for value in values):
             return cleaned
+        if not 9 <= start < end <= 18:
+            raise ValidationError("Укажите интервал с 9:00 до 18:00.")
         conflicts = Booking.objects.active().filter(
             studio=studio,
             booking_date=booking_date,
@@ -87,7 +96,6 @@ class BookingForm(forms.ModelForm):
 
     def save(self, commit=True):
         booking = super().save(commit=False)
-        booking.status = Booking.Status.ACTIVE
         booking.total_price = (
             booking.end_hour - booking.start_hour
         ) * booking.studio.price_per_hour

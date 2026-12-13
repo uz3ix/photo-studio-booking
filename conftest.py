@@ -3,6 +3,7 @@ import os
 
 import django
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.db import connections
 from django.test import Client
@@ -10,12 +11,12 @@ from django.test import Client
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "photostudio.settings")
 django.setup()
 
-from bookings.models import Booking, User  # noqa: E402
+from bookings.models import Booking  # noqa: E402
 from studios.models import Studio  # noqa: E402
 
 
 @pytest.fixture
-def web_client(tmp_path):
+def guest_client(tmp_path):
     """Каждый HTTP-тест использует собственную временную ORM-базу."""
     connection = connections["default"]
     original_name = connection.settings_dict["NAME"]
@@ -27,8 +28,8 @@ def web_client(tmp_path):
             id=1, name="Свет <script>alert(1)</script>",
             area=50, price_per_hour=1000,
         )
-        user = User.objects.create(
-            id=1, login="ivan", password="hidden-password",
+        user = get_user_model().objects.create_user(
+            id=1, username="ivan", password="hidden-password",
         )
         Booking.objects.create(
             id=1, studio=studio, user=user, booking_date="2026-10-03",
@@ -43,3 +44,9 @@ def web_client(tmp_path):
     finally:
         connection.close()
         connection.settings_dict["NAME"] = original_name
+
+
+@pytest.fixture
+def web_client(guest_client):
+    guest_client.force_login(get_user_model().objects.get(username="ivan"))
+    return guest_client

@@ -23,7 +23,13 @@ class Studio(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name)
+            base = slugify(self.name) or "studio"
+            self.slug = base
+            existing = type(self).objects.exclude(pk=self.pk)
+            suffix = 2
+            while existing.filter(slug=self.slug).exists():
+                self.slug = f"{base}-{suffix}"
+                suffix += 1
         super().save(*args, **kwargs)
 
     def get_absolute_url(self) -> str:

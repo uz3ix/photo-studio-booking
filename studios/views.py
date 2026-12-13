@@ -2,11 +2,13 @@
 from datetime import date
 
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_safe
+from django.views.generic import DetailView
 
 from bookings.models import Booking
+from photostudio.mixins import DataMixin
 from studios.models import Studio
 
 
@@ -18,32 +20,30 @@ def studios(request: HttpRequest) -> HttpResponse:
     })
 
 
-@require_safe
-def studio_detail(request: HttpRequest, studio_id: int) -> HttpResponse:
+class StudioDetailView(DataMixin, DetailView):
     """Показать студию и свободные часы на сегодня."""
-    studio = get_object_or_404(Studio, pk=studio_id)
-    today = timezone.localdate()
-    busy = Booking.objects.filter(
-        studio=studio, booking_date=today,
-        status=Booking.Status.ACTIVE,
-    ).values_list("start_hour", "end_hour")
-    slots = [
-        {
-            "start": hour,
-            "end": hour + 1,
-            "is_free": not any(start <= hour < end for start, end in busy),
-        }
-        for hour in range(9, 18)
-    ]
-    return render(request, "studios/studio_detail.html", {
-        "studio": studio, "today": today, "slots": slots,
-    })
 
+    model = Studio
+    context_object_name = "studio"
+    pk_url_kwarg = "studio_id"
 
-@require_safe
-def studio_slug_detail(request: HttpRequest, slug: str) -> HttpResponse:
-    studio = get_object_or_404(Studio, slug=slug)
-    return studio_detail(request, studio.pk)
+    def get_context_data(self, **kwargs):
+        today = timezone.localdate()
+        busy = list(Booking.objects.active().filter(
+            studio=self.object, booking_date=today,
+        ).values_list("start_hour", "end_hour"))
+        slots = [
+            {
+                "start": hour,
+                "end": hour + 1,
+                "is_free": not any(start <= hour < end for start, end in busy),
+            }
+            for hour in range(9, 18)
+        ]
+        return self.get_mixin_context(
+            super().get_context_data(**kwargs),
+            title=self.object.name, today=today, slots=slots,
+        )
 
 
 @require_safe

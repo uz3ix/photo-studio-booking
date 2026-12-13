@@ -1,7 +1,7 @@
 """Главная страница и общая обработка ошибок через шаблоны."""
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
-from django.views.decorators.http import require_safe
+from django.views.generic import TemplateView
 
 
 def error_response(
@@ -11,7 +11,7 @@ def error_response(
     return render(request, "error.html", {"title": title}, status=status)
 
 
-@require_safe
-def index(request: HttpRequest) -> HttpResponse:
+class HomePageView(TemplateView):
     """Показать назначение сервиса и ссылки на разделы."""
-    return render(request, "homepage/index.html")
+
+    template_name = "homepage/index.html"

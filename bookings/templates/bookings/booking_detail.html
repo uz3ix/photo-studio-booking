@@ -1,21 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Бронирование №{{ booking.id }}{% endblock %}
 {% block content %}
 <article class="card">
-    <h1>Бронирование №{{ booking.id }}</h1>
+    <h1>{{ title }}</h1>
     <p>Студия: <a href="{% url 'studios:detail' booking.studio_id %}">{{ booking.studio.name }}</a></p>
     <p>Площадь: {{ booking.studio.area }} м²</p>
     <p>Дата: {{ booking.booking_date|date:"d.m.Y" }}</p>
     <p>Время: {{ booking.start_hour }}:00–{{ booking.end_hour }}:00</p>
-    <p>Пользователь: {{ booking.user.login }}</p>
+    <p>Пользователь: {{ booking.user }}</p>
     <p>Стоимость: {{ booking.total_price }} руб.</p>
     <p>Статус: {{ booking.get_status_display }}</p>
 </article>
+{% if booking.user_id == user.pk or perms.bookings.change_booking %}
 <a class="btn btn-primary" href="{% url 'bookings:edit' booking.id %}">Изменить</a>
+{% endif %}
 {% if booking.status == 'ACTIVE' %}
+{% if booking.user_id == user.pk or perms.bookings.cancel_booking %}
 <form method="post" action="{% url 'bookings:cancel' booking.id %}" style="display:inline">
     {% csrf_token %}<button class="btn btn-secondary" type="submit">Отменить</button>
 </form>
+{% endif %}
 {% endif %}
 <a href="{% url 'bookings:list' %}">← К бронированиям</a>
 {% endblock %}
